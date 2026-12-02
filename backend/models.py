@@ -24,7 +24,7 @@ class Loan(db.Model):
     account_number = db.Column(db.String(20), unique=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
 
-    payments = db.relationship('Payment', backref='loan', lazy=True)
+    payments = db.relationship('Payment', backref='loan', lazy=True, cascade='all, delete-orphan')
 
 class Payment(db.Model):
     id = db.Column(db.Integer, primary_key=True)

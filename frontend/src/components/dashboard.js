@@ -1,415 +1,358 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom'
+import React, { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import Navbar from './Navbar';
+import StatusBar from './StatusBar';
+import LoanFormModal from './LoanFormModal';
+import LoanDetailModal from './LoanDetailModal';
+import PaymentModal from './PaymentModal';
+import ConfirmDialog from './ConfirmDialog';
+import { api, downloadFile, ApiError } from '../api';
+import { useToast } from './Toast';
+import { formatMoney, formatDate } from '../format';
 import './dashboard.css';
-import jwt_decode from 'jwt-decode';
 
-
+const PER_PAGE = 10;
 
 function Dashboard() {
-    const [loans, setLoans] = useState([])
-    const [showForm, setShowForm] = useState(false);
-    const [recentActivity, setRecentActivity] = useState([]);
-    const [showPaymentForm, setShowPaymentForm] = useState(false);
-    const [selectedLoanId, setSelectedLoanId] = useState('');
-    const [paymentAmount, setPaymentAmount] = useState('');
-    const [username, setUserName] = useState('');
-    const [dueLoans, setDueLoans] = useState([]);
-    const [showAllLoans, setShowAllLoans] = useState(false);
-    const [stats, setStats] = useState({
-      totalClients: 0,
-      activeLoans: 0,
-      upcomingDue: 0,
-      overdue: 0,
-      totalAmount: 0
-    });
-    
-    const token = localStorage.getItem('token');
-    const navigate = useNavigate();
-    
-    useEffect(() => {
-        if(!token) {
-            navigate('/');
-    }
-        else {
-          fetch('https://loantracker-backend.onrender.com/api/user', {
-            headers: {
-              'Authorization': `Bearer ${token}`
-            }
-          })
-            .then(res => res.json())
-            .then(data => {
-              console.log("User API response:", data);
-              setUserName(data.name.split(" ")[0] || 'User');
-            })
-            .catch(err => console.error('Error fetching user info:', err));
-        }
-  }, [navigate]);
-    useEffect(() => {
-  const token = localStorage.getItem('token');
+  const navigate = useNavigate();
+  const showToast = useToast();
 
-  fetch('https://loantracker-backend.onrender.com/api/loans/due-soon', {
-    headers: {
-      'Authorization': `Bearer ${token}`
-    }
-  })
-    .then(res => res.json())
-    .then(data => setDueLoans(data))
-    .catch(err => console.error('Error fetching due loans:', err));
-}, []);
-  // 🌐 Fetch all loans from Flask backend
-    useEffect(() => {
-        const token = localStorage.getItem('token');
+  const [username, setUsername] = useState('');
+  const [loans, setLoans] = useState([]);
+  const [allLoans, setAllLoans] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [dueLoans, setDueLoans] = useState([]);
+  const [loadingLoans, setLoadingLoans] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [stats, setStats] = useState({
+    totalClients: 0, activeLoans: 0, upcomingDue: 0, overdue: 0, paidOff: 0, totalAmount: 0,
+  });
 
-        fetch('https://loantracker-backend.onrender.com/api/loans', {
-          headers: {
-            'Authorization': `Bearer ${token}`
-          }
-        })
-          .then(res => res.json())
-          .then(data => setLoans(data))
-          .catch(err => console.error('Error fetching loans:', err));
-        
-        fetch('https://loantracker-backend.onrender.com/api/stats', {
-          headers: {
-            'Authorization': `Bearer ${token}`
-          }
-        })
-          .then(res => {
-            if (!res.ok) throw new Error("Failed to fetch stats");
-            return res.json(); 
-          })
-          .then(data => setStats(data))
-          .catch(err => console.error('Error fetching stats:', err));
-    }, []);
-    const handleSendReminders = () => {
-      const token = localStorage.getItem('token');
-      fetch('https://loantracker-backend.onrender.com/api/send-reminders', {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [editingLoan, setEditingLoan] = useState(null);
+  const [viewingLoan, setViewingLoan] = useState(null);
+  const [deletingLoan, setDeletingLoan] = useState(null);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+
+  const loadStats = useCallback(() => {
+    api.get('/api/stats').then(setStats).catch(() => {});
+  }, []);
+
+  const loadDueLoans = useCallback(() => {
+    api.get('/api/loans/due-soon').then(setDueLoans).catch(() => {});
+  }, []);
+
+  const loadAllLoans = useCallback(() => {
+    api.get('/api/loans?per_page=200').then((data) => setAllLoans(data.loans)).catch(() => {});
+  }, []);
+
+  const loadLoans = useCallback(() => {
+    setLoadingLoans(true);
+    const params = new URLSearchParams({ page, per_page: PER_PAGE });
+    if (search) params.set('search', search);
+    if (statusFilter) params.set('status', statusFilter);
+    api.get(`/api/loans?${params.toString()}`)
+      .then((data) => {
+        setLoans(data.loans);
+        setTotal(data.total);
       })
-        .then(res => res.json())
-        .then(data => alert(data.message))
-        .catch(err => {
-          console.error('Failed to send reminders:', err);
-          alert('Error sending reminders.');
-        });
-  };
-    const handleAddLoanClick = () => {
-        setShowForm(!showForm);
-    };
+      .catch(() => showToast('Failed to load loans', 'error'))
+      .finally(() => setLoadingLoans(false));
+  }, [page, search, statusFilter, showToast]);
 
-    const handleSubmitLoan = (e) => {
-      e.preventDefault();
-      const token = localStorage.getItem('token');
-      const formData = new FormData(e.target);
-
-      const newLoan = {
-          name: formData.get('name'),
-          amount: parseFloat(formData.get('amount')),
-          // due: formData.get('due'),
-          interest: formData.get('interest'),
-          duration: formData.get('duration'),
-          phone: formData.get('phonenumber'),
-          email: formData.get('email'),
-          status: 'Pending' // you can make this dynamic later
-      };
-      fetch('https://loantracker-backend.onrender.com/api/loan', {
-          method: 'POST',
-          headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${token}`
-          },
-          body: JSON.stringify(newLoan)
-      })
-    .then(res => {
-      if (!res.ok) throw new Error("Loan submission failed");
-      return res.json();
-    })
-    .then(data => {
-        console.log('response:', data);
-    
-    // Store new loan in loans array
-      fetch('https://loantracker-backend.onrender.com/api/loans', {
-          headers: { 'Authorization': `Bearer ${token}` }
-        })
-          .then(res => res.json())
-          .then(updatedLoans => setLoans(updatedLoans))
-          .catch(err => console.error('Error refreshing loans:', err));
-            
-        const newEntry = `${newLoan.name} registered for ₦${newLoan.amount} due on ${newLoan.due} at an interest of $${newLoan.interest}%`;
-        setRecentActivity(prev => [newEntry, ...prev]);
-
-        fetch('https://loantracker-backend.onrender.com/api/stats', {
-          headers: {
-            'Authorization': `Bearer ${token}`
-          }
-        })
-          .then(res => res.json())
-          .then(updatedStats => setStats(updatedStats))
-          .catch(err => console.error('Failed to update stats:', err));
-
-        e.target.reset();
-        setShowForm(false);
-    })
-    .catch(err => {
-        console.error('Error sending data to backend:', err);
-        alert('Failed to save loan. Try again')
-    });
-    };
-
-    const handleExport = async () => {
-      try {
-        const token = localStorage.getItem('token');
-
-        // 1. call the endpoint **with** the JWT header
-        const res = await fetch(
-          'https://loantracker-backend.onrender.com/api/export',
-          {
-            headers: { Authorization: `Bearer ${token}` }
-          }
-        );
-        if (!res.ok) throw new Error('Network response was not ok');
-
-        // 2. treat the reply as a Blob
-        const blob = await res.blob();
-
-        // 3. build a temporary download link
-        const url  = URL.createObjectURL(blob);
-        const a    = document.createElement('a');
-        a.href      = url;
-        a.download  = 'loan_export.csv';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-      } catch (err) {
-        console.error('CSV export failed:', err);
-        alert('Export failed. Are you still logged-in?');
-      }
-};
-
-    const handleLogout = () => {
-    const confirmLogout = window.confirm('Are you sure you want to logout?');
-    if (confirmLogout) {
-      localStorage.clear(); // clears all localStorage
-      setLoans([]);
-      setStats({
-        totalClients: 0,
-        activeLoans: 0,
-        upcomingDue: 0,
-        overdue: 0,
-        totalAmount: 0
-      });
-      setUserName('');
+  useEffect(() => {
+    if (!localStorage.getItem('token')) {
       navigate('/');
+      return;
     }
+    api.get('/api/user').then((data) => setUsername((data.name || 'User').split(' ')[0])).catch(() => {});
+    loadStats();
+    loadDueLoans();
+    loadAllLoans();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    loadLoans();
+  }, [loadLoans]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter]);
+
+  const refreshAfterChange = () => {
+    loadLoans();
+    loadStats();
+    loadDueLoans();
+    loadAllLoans();
   };
 
-    return (
-    <div className="dashboard">
-      <header className="dashboard-header">
-        <h2>Welcome, {username || 'User'}</h2>
-        <button className="logout-btn" onClick={handleLogout}>Logout</button>
-      </header>
+  const handleAddLoan = (payload) => {
+    setSubmitting(true);
+    api.post('/api/loan', payload)
+      .then(() => {
+        showToast('Loan registered successfully', 'success');
+        setShowAddModal(false);
+        refreshAfterChange();
+      })
+      .catch((err) => showToast(err instanceof ApiError ? err.message : 'Failed to save loan', 'error'))
+      .finally(() => setSubmitting(false));
+  };
 
-      <section className="stats-grid">
-        <div className="stat-card">
-          <h4>Total Clients</h4>
-          <p>{stats.totalClients}</p>
-        </div>
-        <div className="stat-card">
-          <h4>Active Loans</h4>
-          <p>{stats.activeLoans}</p>
-        </div>
-        <div className="stat-card">
-          <h4>Upcoming Due</h4>
-          <p>{stats.upcomingDue}</p>
-        </div>
-        <div className="stat-card">
-          <h4>Overdue Loans</h4>
-          <p>{stats.overdue}</p>
-        </div>
-        <div className="stat-card">
-        <h4>Total Amount Lent</h4>
-        <p>₦{stats.totalAmount}</p>
+  const handleEditLoan = (payload) => {
+    setSubmitting(true);
+    api.put(`/api/loan/${editingLoan.id}`, payload)
+      .then(() => {
+        showToast('Loan updated', 'success');
+        setEditingLoan(null);
+        refreshAfterChange();
+      })
+      .catch((err) => showToast(err instanceof ApiError ? err.message : 'Failed to update loan', 'error'))
+      .finally(() => setSubmitting(false));
+  };
+
+  const handleDeleteLoan = () => {
+    api.del(`/api/loan/${deletingLoan.id}`)
+      .then(() => {
+        showToast('Loan deleted', 'success');
+        setDeletingLoan(null);
+        refreshAfterChange();
+      })
+      .catch((err) => showToast(err instanceof ApiError ? err.message : 'Failed to delete loan', 'error'));
+  };
+
+  const handlePayment = (payload) => {
+    setSubmitting(true);
+    api.post('/api/payment', payload)
+      .then((data) => {
+        showToast(data.message || 'Payment recorded', 'success');
+        setShowPaymentModal(false);
+        refreshAfterChange();
+      })
+      .catch((err) => showToast(err instanceof ApiError ? err.message : 'Failed to record payment', 'error'))
+      .finally(() => setSubmitting(false));
+  };
+
+  const handleViewLoan = (loanId) => {
+    api.get(`/api/loan/${loanId}`).then(setViewingLoan).catch(() => showToast('Failed to load loan', 'error'));
+  };
+
+  const handleExport = () => {
+    downloadFile('/api/export', 'loan_export.csv').catch(() => showToast('Export failed', 'error'));
+  };
+
+  const handleSendReminders = () => {
+    api.get('/api/send-reminders')
+      .then((data) => showToast(data.message, 'info'))
+      .catch(() => showToast('Error sending reminders', 'error'));
+  };
+
+  const totalPages = Math.max(Math.ceil(total / PER_PAGE), 1);
+  const statusCounts = {
+    overdue: stats.overdue,
+    upcomingDue: stats.upcomingDue,
+    onTrack: Math.max(stats.activeLoans - stats.overdue - stats.upcomingDue, 0),
+    paidOff: stats.paidOff,
+  };
+  const recentActivity = [...allLoans].sort((a, b) => b.id - a.id).slice(0, 5);
+
+  return (
+    <div className="dashboard-page">
+      <Navbar username={username} />
+      <div className="dashboard">
+        <section className="stats-grid">
+          <div className="stat-card">
+            <h4>Total Clients</h4>
+            <p>{stats.totalClients}</p>
+          </div>
+          <div className="stat-card accent-good">
+            <h4>Active Loans</h4>
+            <p>{stats.activeLoans}</p>
+          </div>
+          <div className="stat-card accent-warning">
+            <h4>Upcoming Due</h4>
+            <p>{stats.upcomingDue}</p>
+          </div>
+          <div className="stat-card accent-critical">
+            <h4>Overdue Loans</h4>
+            <p>{stats.overdue}</p>
+          </div>
+          <div className="stat-card">
+            <h4>Total Amount Lent</h4>
+            <p>{formatMoney(stats.totalAmount)}</p>
+          </div>
+        </section>
+
+        <section className="panel">
+          <h3>Loan Status Breakdown</h3>
+          <StatusBar counts={statusCounts} />
+        </section>
+
+        <section className="actions-grid">
+          <button className="btn-primary" onClick={() => setShowAddModal(true)}>+ Add Loan</button>
+          <button className="btn-secondary" onClick={() => setShowPaymentModal(true)}>Make Payment</button>
+          <button className="btn-secondary" onClick={handleExport}>Export to CSV</button>
+          <button className="btn-secondary" onClick={handleSendReminders}>Send Reminders</button>
+        </section>
+
+        <section className="panel">
+          <h3>Recent Activity</h3>
+          {recentActivity.length === 0 ? (
+            <p className="empty-state">No loans registered yet.</p>
+          ) : (
+            <ul className="activity-list">
+              {recentActivity.map((loan) => (
+                <li key={loan.id}>
+                  <strong>{loan.name}</strong> registered for {formatMoney(loan.original_amount)} at {loan.interest}% interest
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="panel">
+          <div className="panel-header">
+            <h3>All Loans</h3>
+            <div className="toolbar">
+              <input
+                type="text"
+                placeholder="Search by name, phone, email, account #"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                <option value="">All statuses</option>
+                <option value="Pending">Pending</option>
+                <option value="Active">Active</option>
+                <option value="Paid">Paid</option>
+                <option value="Defaulted">Defaulted</option>
+              </select>
+            </div>
+          </div>
+
+          {loadingLoans ? (
+            <p className="empty-state">Loading…</p>
+          ) : loans.length === 0 ? (
+            <p className="empty-state">No loans match your filters.</p>
+          ) : (
+            <>
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Account #</th>
+                      <th>Original</th>
+                      <th>Left</th>
+                      <th>Interest</th>
+                      <th>Status</th>
+                      <th>Next Due</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {loans.map((loan) => (
+                      <tr key={loan.id} className={loan.is_overdue ? 'row-overdue' : ''}>
+                        <td>{loan.name}</td>
+                        <td>{loan.account_number}</td>
+                        <td>{formatMoney(loan.original_amount)}</td>
+                        <td>{formatMoney(loan.amount_left)}</td>
+                        <td>{loan.interest}%</td>
+                        <td><span className={`status-badge status-${(loan.status || '').toLowerCase()}`}>{loan.status}</span></td>
+                        <td>{formatDate(loan.next_due_date)}</td>
+                        <td className="row-actions">
+                          <button className="link-btn" onClick={() => handleViewLoan(loan.id)}>View</button>
+                          <button className="link-btn" onClick={() => setEditingLoan(loan)}>Edit</button>
+                          <button className="link-btn link-danger" onClick={() => setDeletingLoan(loan)}>Delete</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="pagination">
+                <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Prev</button>
+                <span>Page {page} of {totalPages}</span>
+                <button disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Next</button>
+              </div>
+            </>
+          )}
+        </section>
+
+        <section className="panel">
+          <h3>Loans Due This Week</h3>
+          {dueLoans.length === 0 ? (
+            <p className="empty-state">Nothing due in the next 7–14 days.</p>
+          ) : (
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Amount Left</th>
+                    <th>Last Payment</th>
+                    <th>Next Due</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dueLoans.map((loan) => (
+                    <tr key={loan.id}>
+                      <td>{loan.name}</td>
+                      <td>{formatMoney(loan.amount_left)}</td>
+                      <td>{formatMoney(loan.last_payment_amount)}</td>
+                      <td>{formatDate(loan.next_due_date)}</td>
+                      <td><span className={`status-badge status-${(loan.status || '').toLowerCase()}`}>{loan.status}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       </div>
-      </section>
 
-      <section className="actions-grid">
-        <button onClick={handleAddLoanClick}>
-            {showForm ? 'Cancel' : '+ Add Loan'}
-        </button>
-        <button on onClick={()=> setShowAllLoans(prev => !prev)}>
-          {showAllLoans ? 'Hide Loans' : 'View All Loans'}</button>
-        <button onClick={handleSendReminders}>Send Reminders</button>
-        <button onClick={handleExport}>Export to CSV</button>
-        <button onClick={() => setShowPaymentForm(true)}>
-          Make Payment
-        </button>
-      </section>
-      
-      {showForm && (
-        <form className="loan-form" onSubmit={handleSubmitLoan}>
-            <h3>Register New Loan</h3>
-            <input type="text" name="name" placeholder="Borrower Name" required />
-            <input type="number" name="amount" placeholder="Loan Amount" required />
-            {/* <input type="date" name="due" placeholder="Due Date" required /> */}
-            <input type="number" name="interest" placeholder="Interest" required />
-            <input type="tel" name="phonenumber" placeholder="Phone Number" required />
-            <input type="text" name="email" placeholder="E-mail" required />
-            <input type="number" name="duration" placeholder="Duration" required />
-            <button type="submit"> Submit Loan</button>
-        </form>
+      {showAddModal && (
+        <LoanFormModal
+          onSubmit={handleAddLoan}
+          onClose={() => setShowAddModal(false)}
+          submitting={submitting}
+        />
       )}
-      {showPaymentForm && (
-  <div className="payment-form-container">
-    <h3>Record a Payment</h3>
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        const token = localStorage.getItem('token');
-        fetch(`https://loantracker-backend.onrender.com/api/payment`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          },
-          body: JSON.stringify({ loan_id: selectedLoanId, amount_paid: paymentAmount })
-        })
-          .then(res => res.json())
-          .then(data => {
-            alert(data.message || 'Payment recorded');
-            setShowPaymentForm(false);
-            setPaymentAmount('');
-            setSelectedLoanId('');
-
-            // Refresh loans and stats
-            fetch('https://loantracker-backend.onrender.com/api/loans', {
-              headers: { 'Authorization': `Bearer ${token}` }
-            })
-              .then(res => res.json())
-              .then(data => setLoans(data));
-            
-
-                  // Refresh due loans
-            fetch('https://loantracker-backend.onrender.com/api/loans/due-soon', {
-              headers: { 'Authorization': `Bearer ${token}` }
-            })
-              .then(res => res.json())
-              .then(data => setDueLoans(data));
-
-            fetch('https://loantracker-backend.onrender.com/api/stats', {
-              headers: { 'Authorization': `Bearer ${token}` }
-            })
-              .then(res => res.json())
-              .then(data => setStats(data));
-          })
-          .catch(err => {
-            console.error(err);
-            alert('Error recording payment');
-          });
-      }}
-    >
-      <label>Select Loaner</label>
-      <select
-        value={selectedLoanId}
-        onChange={(e) => setSelectedLoanId(e.target.value)}
-        required
-      >
-        <option value="">-- Select --</option>
-        {loans.map((loan) => (
-          <option key={loan.id} value={loan.id}>
-            {loan.name} — ₦{loan.amount} borrowed
-          </option>
-        ))}
-      </select>
-
-      <label>Payment Amount (₦)</label>
-      <input
-        type="number"
-        value={paymentAmount}
-        onChange={(e) => setPaymentAmount(e.target.value)}
-        required
-      />
-
-      <button type="submit">Submit</button>
-      <button type="button" onClick={() => setShowPaymentForm(false)}>Cancel</button>
-    </form>
-  </div>
-    )}
-
-      <section className="recent-activity">
-        <h3>Recent Activity</h3>
-        <ul>
-            {recentActivity.map((entry, index) => (
-                <li key={index}>{entry}</li>
-            ))}
-        </ul>
-
-      </section>
-            {showAllLoans && (
-  <section className="loan-table">
-    <h3>All Loans</h3>
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Account Number</th>
-          <th>Original Amount</th>
-          <th>Amount Left</th>
-          <th>Interest (%)</th>
-          <th>Start Date</th>
-          <th>Due Date</th>
-        </tr>
-      </thead>
-      <tbody>
-        {loans.map((loan, index) => (
-          <tr key={index}>
-            <td>{loan.name}</td>
-            <td>{loan.account_number}</td>
-            <td>₦{loan.amount}</td>
-            <td>₦{loan.amount_left}</td>
-            <td>{loan.interest}%</td>
-            <td>{loan.registered_date}</td>
-            <td>{loan.due ? new Date(loan.due).toLocaleDateString() : 'N/A'}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  </section>
-)}
-     <section className="loan-table">
-  <h3>Loans Due This Week</h3>
-  <table>
-    <thead>
-      <tr>
-        <th>Name</th>
-        <th>Amount Borrowed</th>
-        <th>Amount Left</th>
-        <th>Last Payment</th>
-        <th>Last Payment Date</th>
-        <th>Due Date</th>
-        <th>Status</th>
-      </tr>
-    </thead>
-    <tbody>
-      {Array.isArray(dueLoans) && dueLoans.map((loan, index) => (
-        <tr key={index}>
-          <td>{loan.name}</td>
-          <td>₦{loan.original_amount || loan.amount}</td>
-          <td>₦{loan.amount_left}</td>
-          <td>₦{loan.last_payment_amount || 0}</td>
-          <td>{loan.last_payment_date ? new Date(loan.last_payment_date).toLocaleDateString() : 'N/A'}</td>
-          <td>{loan.due ? new Date(loan.due).toLocaleDateString() : 'N/A'}</td>
-          <td>{loan.status}</td>
-    </tr>
-      ))}
-    </tbody>
-  </table>
-</section>
+      {editingLoan && (
+        <LoanFormModal
+          loan={editingLoan}
+          onSubmit={handleEditLoan}
+          onClose={() => setEditingLoan(null)}
+          submitting={submitting}
+        />
+      )}
+      {viewingLoan && (
+        <LoanDetailModal loan={viewingLoan} onClose={() => setViewingLoan(null)} />
+      )}
+      {showPaymentModal && (
+        <PaymentModal
+          loans={allLoans}
+          onSubmit={handlePayment}
+          onClose={() => setShowPaymentModal(false)}
+          submitting={submitting}
+        />
+      )}
+      {deletingLoan && (
+        <ConfirmDialog
+          title="Delete loan?"
+          message={`This will permanently delete ${deletingLoan.name}'s loan and payment history.`}
+          confirmLabel="Delete"
+          danger
+          onCancel={() => setDeletingLoan(null)}
+          onConfirm={handleDeleteLoan}
+        />
+      )}
     </div>
-    ); 
-};
+  );
+}
 
 export default Dashboard;

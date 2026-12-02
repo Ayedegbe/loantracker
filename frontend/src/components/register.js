@@ -1,55 +1,53 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
+import { api, ApiError } from '../api';
+import { useToast } from './Toast';
 import './login.css';
 
 function Register() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [name, setname] = useState('');
-  const [email, setemail] = useState('');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
   const navigate = useNavigate();
+  const showToast = useToast();
 
   const handleRegister = (e) => {
     e.preventDefault();
-    fetch('https://loantracker-backend.onrender.com/api/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username,
-        password,
-        name,
-        phone,
-        email
-      })
-    })
-      .then(async res => {
-        const data = await res.json();
-        if (res.ok) {
-          alert('Account created!');
-          navigate('/login');
-        } else {
-          console.error('Registration error:', res.status, data.message);
-          alert(data.message || 'Registration failed');
-        }
-      })
-      .catch(err => {
-        console.error('Network error:', err);
-        alert('Registration failed. Network issue.');
-      });
+    setError('');
+
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters');
+      return;
     }
-    
+
+    setSubmitting(true);
+    api.post('/api/register', { username, password, name, phone, email }, { auth: false })
+      .then(() => {
+        showToast('Account created — please log in', 'success');
+        navigate('/');
+      })
+      .catch((err) => {
+        setError(err instanceof ApiError ? err.message : 'Registration failed. Network issue.');
+      })
+      .finally(() => setSubmitting(false));
+  };
+
   return (
     <div className="login-container">
       <div className="login-card">
         <h2>Create Account</h2>
+        {error && <div className="form-error">{error}</div>}
         <form onSubmit={handleRegister}>
           <label>Full Name</label>
           <input
             type="text"
             placeholder="Enter your full name"
             value={name}
-            onChange={(e) => setname(e.target.value)}
+            onChange={(e) => setName(e.target.value)}
             required
           />
 
@@ -72,26 +70,26 @@ function Register() {
           />
           <label>Email</label>
           <input
-            type="text"
+            type="email"
             placeholder="Enter Email"
             value={email}
-            onChange={(e) => setemail(e.target.value)}
+            onChange={(e) => setEmail(e.target.value)}
             required
           />
 
           <label>Password</label>
           <input
             type="password"
-            placeholder="Choose a password"
+            placeholder="At least 6 characters"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
           />
 
-          <button type="submit">Register</button>
+          <button type="submit" disabled={submitting}>{submitting ? 'Creating…' : 'Register'}</button>
         </form>
         <div className="login-links">
-          <a href="/login">Back to Login</a>
+          <Link to="/">Back to Login</Link>
         </div>
       </div>
     </div>

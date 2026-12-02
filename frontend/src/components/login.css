@@ -1,21 +1,18 @@
-body {
-  margin: 0;
-  font-family: 'Segoe UI', sans-serif;
-  background-color: #f4f6f8;
-}
-
 .login-container {
   height: 100vh;
   display: flex;
   justify-content: center;
   align-items: center;
+  background: var(--bg);
+  padding: 16px;
 }
 
 .login-card {
-  background: white;
+  background: var(--surface);
   padding: 32px;
-  border-radius: 12px;
-  box-shadow: 0 0 10px rgba(0,0,0,0.1);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  border: 1px solid var(--border);
   width: 100%;
   max-width: 400px;
 }
@@ -23,35 +20,47 @@ body {
 .login-card h2 {
   text-align: center;
   margin-bottom: 24px;
+  color: var(--text-primary);
 }
 
-form {
+.login-card form {
   display: flex;
   flex-direction: column;
 }
 
-label {
+.login-card label {
   margin: 10px 0 5px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
 }
 
-input {
-  padding: 10px;
-  border: 1px solid #ccc;
-  border-radius: 6px;
+.login-card input {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text-primary);
+  font-size: 0.92rem;
 }
 
-button {
+.login-card button {
   margin-top: 20px;
   padding: 12px;
-  background-color: #2f80ed;
+  background-color: var(--accent);
   color: white;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
+  font-weight: 600;
 }
 
-button:hover {
-  background-color: #1d6cd4;
+.login-card button:hover {
+  background-color: var(--accent-hover);
+}
+
+.login-card button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .login-links {
@@ -60,8 +69,21 @@ button:hover {
   margin-top: 15px;
 }
 
-.login-links a {
-  font-size: 0.9rem;
-  color: #2f80ed;
+.login-links a, .link-plain {
+  font-size: 0.85rem;
+  color: var(--accent);
   text-decoration: none;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+}
+
+.form-error {
+  background: var(--status-critical-bg);
+  color: var(--status-critical);
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  margin-bottom: 8px;
 }

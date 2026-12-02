@@ -1,0 +1,64 @@
+.status-bar-wrap {
+  width: 100%;
+}
+
+.status-bar {
+  display: flex;
+  width: 100%;
+  height: 22px;
+  border-radius: 4px;
+  overflow: hidden;
+  gap: 2px;
+  background: var(--surface-2);
+}
+
+.status-bar-segment {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  min-width: 2px;
+  transition: width 0.3s ease;
+}
+
+.status-bar-segment:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+.status-bar-segment:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+.status-bar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.legend-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.legend-count {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.status-bar-empty {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}

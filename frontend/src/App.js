@@ -1,23 +1,25 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import Login from './components/login';
-import Register from './components/register'; 
+import Register from './components/register';
 import Dashboard from './components/dashboard';
 import Profile from './components/Profile';
+import ProtectedRoute from './components/ProtectedRoute';
+import { ToastProvider } from './components/Toast';
 
 function App() {
-  const token = localStorage.getItem('token');
-  
   return (
-  <Router>
-    <Routes>
-      <Route path="/" element={<Login />} />
-      <Route path="/register" element={<Register />} /> {/* ✅ */}
-      <Route path="/dashboard" element={<Dashboard />} />
-      <Route path="/Profile" element={<Profile />} />
-      <Route path="*" element={<Login />} /> {/* Redirect all unknown routes to login */}
-    </Routes>
-  </Router>
+    <ToastProvider>
+      <Router>
+        <Routes>
+          <Route path="/" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+          <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+          <Route path="*" element={<Login />} />
+        </Routes>
+      </Router>
+    </ToastProvider>
   );
 }
 

@@ -1,63 +1,50 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { api, ApiError } from '../api';
+import { useToast } from './Toast';
 import './login.css';
 
 function Login() {
-  const [username, setUsername] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
   const navigate = useNavigate();
+  const showToast = useToast();
 
   useEffect(() => {
-    if (localStorage.getItem('loggedIn') === 'true') {
+    if (localStorage.getItem('token')) {
       navigate('/dashboard');
     }
-  }, []);
+  }, [navigate]);
 
   const handleLogin = (e) => {
     e.preventDefault();
-    // TODO: Connect to backend login route
-    
-   fetch('https://loantracker-backend.onrender.com/api/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ identifier: username, password })
-    })
-      .then(async (res) => {
-        const text = await res.text();
-        console.log('Raw login response:', text);
-        let data;
-        try {
-          data =JSON.parse(text);
-        } catch(e) {
-          throw new Error('Invalid JSON response from backend');
-        }
-        if (res.ok) {
-          localStorage.setItem('token', data.access_token);
-          localStorage.setItem('loggedIn', 'true');
-          navigate('/dashboard');
-        } else {
-          alert(data.message || 'Login failed');
-        }
-      
+    setError('');
+    setSubmitting(true);
+    api.post('/api/login', { identifier, password }, { auth: false })
+      .then((data) => {
+        localStorage.setItem('token', data.access_token);
+        navigate('/dashboard');
       })
-      .catch(err => {
-        console.error('Login error:', err);
-        alert('Login failed. Please try again')
-      });
-
-        };
+      .catch((err) => {
+        setError(err instanceof ApiError ? err.message : 'Login failed. Please try again.');
+      })
+      .finally(() => setSubmitting(false));
+  };
 
   return (
     <div className="login-container">
       <div className="login-card">
         <h2>Worker Login</h2>
+        {error && <div className="form-error">{error}</div>}
         <form onSubmit={handleLogin}>
-          <label>Username</label>
+          <label>Username or Email</label>
           <input
             type="text"
-            placeholder="Enter your username"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
+            placeholder="Enter your username or email"
+            value={identifier}
+            onChange={(e) => setIdentifier(e.target.value)}
             required
           />
 
@@ -70,15 +57,17 @@ function Login() {
             required
           />
 
-          <button type="submit">Login</button>
+          <button type="submit" disabled={submitting}>{submitting ? 'Logging in…' : 'Login'}</button>
         </form>
         <div className="login-links">
-          <a href="#">Forgot password?</a>
+          <button type="button" className="link-plain" onClick={() => showToast('Password resets coming soon — ask your admin for now.', 'info')}>
+            Forgot password?
+          </button>
           <Link to="/register">Create a new account</Link>
         </div>
       </div>
     </div>
   );
-};
+}
 
 export default Login;
